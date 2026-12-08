@@ -64,5 +64,7 @@ lalu kirim pesan. Kedua tab menerima pesan secara instan.
 | GET | `/api/rooms/{id}/messages` | Histori pesan room |
 | WS | `chat.{roomId}` | Subscribe realtime via Reverb |
 
-> Dokumentasi lengkap: `dokumen/documentation.html` (draft HTML siap cetak ke PDF),
+> Dokumentasi lengkap: `dokumen/documentation.html` (siap cetak ke PDF),
 > `dokumen/design.md` (arsitektur), `dokumen/batasan.md` (requirement).
+>
+> Repository: <https://github.com/anasfajar-pratama/live-chat-anas.git>
