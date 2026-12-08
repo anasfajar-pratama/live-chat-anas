@@ -377,24 +377,24 @@ RESULT: PASS - both clients received broadcast</code></pre>
 <h3>9.3 Screenshot — two clients, one broadcast</h3>
 <p>
     Client A login sebagai <strong>Anas</strong> mengirim pesan
-    <em>"Halo Alice! Ini pesan realtime dari Anas."</em> Pesan yang sama langsung muncul di Client B
-    (<strong>Alice</strong>) tanpa refresh. Border hijau menandai pesan yang diterima lewat event
-    <code>MessageSent</code> (bukan hasil memuat ulang histori).
+    <em>"Halo Alice, ini pesan realtime dari Anas."</em> Pesan yang sama langsung muncul di Client B
+    (<strong>Alice</strong>) tanpa refresh. Badge <strong>LIVE</strong> dan border hijau menandai pesan yang
+    diterima lewat event <code>MessageSent</code> (bukan hasil memuat ulang histori).
 </p>
 
 <figure>
     <img src="screenshots/realtime-multiclient.png" alt="Client A (Anas) dan Client B (Alice) berdampingan menerima pesan yang sama" style="width:100%;border:1px solid #d1d5db;border-radius:8px">
-    <figcaption><strong>Dua client, satu broadcast.</strong> Kiri: Anas (sender), kanan: Alice (receiver). Keduanya <code>subscribed to room 1</code>, dan pesan terakhir muncul di kedua panel dengan border hijau — tanda diterima via WebSocket, bukan reload.</figcaption>
+    <figcaption><strong>Dua client, satu broadcast.</strong> Kiri: Anas (sender), kanan: Alice (receiver). Keduanya <code>subscribed to room 1</code>, dan pesan terakhir muncul di kedua panel dengan badge <strong>LIVE</strong> + border hijau — tanda diterima via WebSocket, bukan reload.</figcaption>
 </figure>
 
 <figure>
     <img src="screenshots/client-a-anas.png" alt="Client A (Anas) mengirim pesan" style="width:100%;border:1px solid #d1d5db;border-radius:8px">
-    <figcaption><strong>Client A — Anas (sender).</strong> Status: <code>subscribed to room 1</code>.</figcaption>
+    <figcaption><strong>Client A — Anas (sender).</strong> Status: <code>subscribed to room 1</code>. Bubble kanan = pesan milik user aktif (Anas).</figcaption>
 </figure>
 
 <figure>
     <img src="screenshots/client-b-alice.png" alt="Client B (Alice) menerima pesan" style="width:100%;border:1px solid #d1d5db;border-radius:8px">
-    <figcaption><strong>Client B — Alice (receiver).</strong> Pesan yang sama diterima instan, border hijau.</figcaption>
+    <figcaption><strong>Client B — Alice (receiver).</strong> Pesan dari Anas diterima instan dengan badge <strong>LIVE</strong> + border hijau di sisi kiri, sementara bubble kanan adalah pesan milik Alice sendiri.</figcaption>
 </figure>
 
 <div class="callout">
