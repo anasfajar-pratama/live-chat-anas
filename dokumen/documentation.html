@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Live Chat Realtime Backend — Documentation</title>
+<style>
+    @page { size: A4; margin: 18mm 16mm; }
+    :root {
+        --ink: #111827; --muted: #4b5563; --line: #d1d5db;
+        --accent: #1d4ed8; --soft: #f3f4f6; --code: #0f172a;
+    }
+    * { box-sizing: border-box; }
+    body {
+        font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        color: var(--ink); line-height: 1.6; font-size: 14px;
+        max-width: 900px; margin: 0 auto; padding: 24px;
+    }
+    h1 { font-size: 28px; margin: 0 0 4px; }
+    h2 { font-size: 20px; margin: 36px 0 10px; padding-bottom: 6px; border-bottom: 2px solid var(--line); }
+    h3 { font-size: 16px; margin: 24px 0 8px; }
+    h4 { font-size: 14px; margin: 18px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+    p, li { color: var(--ink); }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 0; }
+    table { width: 100%; border-collapse: collapse; margin: 10px 0 16px; font-size: 13px; }
+    th, td { border: 1px solid var(--line); padding: 7px 9px; text-align: left; vertical-align: top; }
+    th { background: var(--soft); font-weight: 600; }
+    code { background: var(--soft); padding: 1px 5px; border-radius: 4px; font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+    pre {
+        background: var(--code); color: #e2e8f0; padding: 14px 16px; border-radius: 8px;
+        overflow-x: auto; font-size: 12.5px; line-height: 1.5;
+    }
+    pre code { background: none; padding: 0; color: inherit; }
+    .callout { background: #eff6ff; border-left: 4px solid var(--accent); padding: 10px 14px; border-radius: 4px; margin: 14px 0; }
+    .ok { color: #166534; font-weight: 600; }
+    .toc { background: var(--soft); border-radius: 8px; padding: 14px 20px; }
+    .toc ol { margin: 6px 0; padding-left: 20px; }
+    .toc a { color: var(--accent); text-decoration: none; }
+    .badge { display: inline-block; background: #dcfce7; color: #166534; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; }
+    .badge.warn { background: #fef3c7; color: #92400e; }
+    .screenshot { border: 2px dashed var(--line); border-radius: 8px; padding: 28px; text-align: center; color: var(--muted); background: #fafafa; }
+    figure { margin: 18px 0; }
+    figcaption { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    img { max-width: 100%; }
+    .pagebreak { page-break-before: always; }
+    footer { margin-top: 40px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<h1>Live Chat — Realtime Backend</h1>
+<p class="sub">Dokumentasi teknis • Laravel 13 + Laravel Reverb • REST API &amp; WebSocket Broadcasting</p>
+<p class="badge">Draft HTML — siap di-print ke PDF</p>
+
+<nav class="toc">
+    <strong>Daftar Isi</strong>
+    <ol>
+        <li><a href="#overview">Project Overview</a></li>
+        <li><a href="#architecture">Architecture</a></li>
+        <li><a href="#setup">Installation &amp; Setup</a></li>
+        <li><a href="#env">Environment Configuration</a></li>
+        <li><a href="#db">Database &amp; Migrations</a></li>
+        <li><a href="#broadcasting">Broadcasting / WebSocket Setup</a></li>
+        <li><a href="#api">API Documentation</a></li>
+        <li><a href="#schema">Database Schema</a></li>
+        <li><a href="#testing">Realtime Testing</a></li>
+        <li><a href="#assumptions">Assumptions &amp; Future Improvements</a></li>
+    </ol>
+</nav>
+
+<!-- ============ 1 ============ -->
+<h2 id="overview">1. Project Overview</h2>
+<p>
+    Backend live chat sederhana berbasis <strong>Laravel 13</strong> dengan arsitektur <strong>REST API</strong>
+    dan <strong>realtime broadcasting</strong> memakai <strong>Laravel Reverb</strong>. User dapat membuat
+    chat room, mengirim pesan, dan setiap client yang subscribe ke room tersebut langsung menerima pesan
+    secara instan — tanpa polling.
+</p>
+<h4>Fitur</h4>
+<ul>
+    <li>Create &amp; list user</li>
+    <li>Create, list, dan detail chat room</li>
+    <li>Kirim pesan (disimpan ke DB + di-broadcast)</li>
+    <li>Ambil histori pesan per room</li>
+    <li>Realtime broadcast ke semua subscriber channel room</li>
+    <li>Demo client HTML/JS multi-client</li>
+    <li>Feature test (PHPUnit)</li>
+</ul>
+<h4>Stack</h4>
+<table>
+    <tr><th>Komponen</th><th>Teknologi</th></tr>
+    <tr><td>Framework</td><td>Laravel 13.45.0 (PHP 8.3)</td></tr>
+    <tr><td>Database</td><td>SQLite (default; mendukung MySQL / PostgreSQL)</td></tr>
+    <tr><td>WebSocket Server</td><td>Laravel Reverb 1.14 (protokol Pusher v7)</td></tr>
+    <tr><td>Testing</td><td>PHPUnit 12 (11 test, 36 assertion)</td></tr>
+</table>
+
+<!-- ============ 2 ============ -->
+<h2 id="architecture">2. Architecture</h2>
+<pre><code>┌────────────┐   POST /api/messages   ┌───────────────────────────┐
+│  Client A  │ ─────────────────────▶ │  Laravel (MessageController)│
+│            │                        │      │                     │
+│            │ ◀──── WebSocket ────── │      ▼                     │
+└────────────┘                        │  Event: MessageSent        │
+                                      │  implements ShouldBroadcast│
+┌────────────┐   POST /api/messages   │      │                     │
+│  Client B  │ ─────────────────────▶ │      ▼                     │
+│            │                        │  broadcast(...)            │
+│            │ ◀──── WebSocket ────── │      │                     │
+└────────────┘                        └──────┼─────────────────────┘
+                                             │ publish
+                                             ▼
+                                   ┌──────────────────┐
+                                   │  Laravel Reverb  │  :8080
+                                   └────────┬─────────┘
+                                            │ fan-out
+                          ┌─────────────────┴─────────────────┐
+                          ▼                                   ▼
+                    Client A: chat.{roomId}             Client B: chat.{roomId}</code></pre>
+<h4>Alur pengiriman pesan</h4>
+<ol>
+    <li>Client mengirim <code>POST /api/messages</code> (room_id, user_id, body).</li>
+    <li>Controller memvalidasi dan menyimpan <code>Message</code> ke database.</li>
+    <li><code>broadcast(new MessageSent($message))</code> dipanggil.</li>
+    <li><code>MessageSent</code> (implements <code>ShouldBroadcast</code>) diteruskan ke Reverb.</li>
+    <li>Reverb mem-fan-out event ke semua koneksi yang subscribe ke <code>chat.{roomId}</code>.</li>
+    <li>Setiap client menerima event <code>MessageSent</code> berisi payload pesan.</li>
+</ol>
+<div class="callout">
+    <strong>Public channel.</strong> Channel bersifat publik (<code>chat.{roomId}</code>) agar demo multi-client
+    mudah tanpa alur login. Ini pemetaan dari requirement <code>ws/chat/{roomId}</code>.
+</div>
+
+<!-- ============ 3 ============ -->
+<div class="pagebreak"></div>
+<h2 id="setup">3. Installation &amp; Setup</h2>
+<h4>Prasyarat</h4>
+<ul>
+    <li>PHP 8.2+ (diuji pada 8.3) dengan ekstensi <code>pdo_sqlite</code>, <code>openssl</code>, <code>mbstring</code>, <code>curl</code>, <code>zip</code></li>
+    <li>Composer 2.x</li>
+    <li>Node.js (opsional, untuk uji WebSocket via skrip)</li>
+</ul>
+<h4>Langkah</h4>
+<pre><code># 1. Install dependency
+composer install
+
+# 2. Siapkan environment
+cp .env.example .env
+php artisan key:generate
+
+# 3. Siapkan database SQLite
+touch database/database.sqlite      # Windows: type nul &gt; database\database.sqlite
+
+# 4. Migrasi + data demo
+php artisan migrate --seed
+
+# 5. Jalankan (dua terminal terpisah)
+php artisan reverb:start        # WebSocket server :8080
+php artisan serve               # HTTP server :8000</code></pre>
+<p>Buka <code>http://127.0.0.1:8000</code> di dua tab browser → pilih user &amp; room yang sama →
+klik <strong>Subscribe</strong> → kirim pesan → kedua tab menerima pesan secara instan.</p>
+<h4>Menjalankan test</h4>
+<pre><code>php artisan test</code></pre>
+
+<!-- ============ 4 ============ -->
+<h2 id="env">4. Environment Configuration</h2>
+<table>
+    <tr><th>Key</th><th>Nilai</th><th>Keterangan</th></tr>
+    <tr><td><code>DB_CONNECTION</code></td><td>sqlite</td><td>Driver database</td></tr>
+    <tr><td><code>BROADCAST_CONNECTION</code></td><td>reverb</td><td>Driver broadcasting</td></tr>
+    <tr><td><code>QUEUE_CONNECTION</code></td><td>sync</td><td>Broadcast dikirim segera</td></tr>
+    <tr><td><code>REVERB_APP_ID</code></td><td>100001</td><td>ID aplikasi Reverb</td></tr>
+    <tr><td><code>REVERB_APP_KEY</code></td><td>livechatkey123456789</td><td>Key untuk client</td></tr>
+    <tr><td><code>REVERB_APP_SECRET</code></td><td>livechatsecret123456789</td><td>Secret server</td></tr>
+    <tr><td><code>REVERB_HOST</code></td><td>localhost</td><td>Host WebSocket</td></tr>
+    <tr><td><code>REVERB_PORT</code></td><td>8080</td><td>Port WebSocket</td></tr>
+    <tr><td><code>REVERB_SCHEME</code></td><td>http</td><td>http untuk lokal, https untuk produksi</td></tr>
+</table>
+
+<!-- ============ 5 ============ -->
+<h2 id="db">5. Database &amp; Migrations</h2>
+<p>Migrasi bawaan Laravel (<code>users</code>, <code>cache</code>, <code>jobs</code>) ditambah dua migrasi project:</p>
+<pre><code>database/migrations/
+├── 0001_01_01_000000_create_users_table.php
+├── 0001_01_01_000001_create_cache_table.php
+├── 0001_01_01_000002_create_jobs_table.php
+├── 2026_12_08_000001_create_rooms_table.php
+└── 2026_12_08_000002_create_messages_table.php</code></pre>
+<pre><code>php artisan migrate          # jalankan migrasi
+php artisan migrate:fresh --seed   # reset + data demo
+php artisan db:seed          # data demo saja</code></pre>
+<p>Data demo: user <code>anas@example.com</code> &amp; <code>alice@example.com</code> (password <code>secret123</code>),
+room <strong>General</strong>, beserta 2 pesan awal.</p>
+
+<!-- ============ 6 ============ -->
+<h2 id="broadcasting">6. Broadcasting / WebSocket Setup</h2>
+<h3>6.1 Server</h3>
+<pre><code>php artisan reverb:start --host=127.0.0.1 --port=8080</code></pre>
+<h3>6.2 Event</h3>
+<p><code>app/Events/MessageSent.php</code> — implements <code>ShouldBroadcast</code>:</p>
+<pre><code>public function broadcastOn(): array
+{
+    return [new Channel('chat.'.$this->message->room_id)];
+}
+
+public function broadcastAs(): string
+{
+    return 'MessageSent';
+}
+
+public function broadcastWith(): array
+{
+    return ['message' =&gt; [
+        'id' =&gt; $this->message->id,
+        'room_id' =&gt; $this->message->room_id,
+        'user_id' =&gt; $this->message->user_id,
+        'body' =&gt; $this->message->body,
+        'created_at' =&gt; $this->message->created_at?->toIso8601String(),
+        'user' =&gt; ['id' =&gt; $this->message->user?->id,
+                   'name' =&gt; $this->message->user?->name],
+    ]];
+}</code></pre>
+<h3>6.3 Client subscribe (protokol Pusher v7)</h3>
+<p>Connect ke <code>ws://127.0.0.1:8080/app/{REVERB_APP_KEY}?protocol=7&amp;client=js&amp;version=8.4.0&amp;flash=false</code>,
+lalu kirim:</p>
+<pre><code>{"event":"pusher:subscribe","data":{"channel":"chat.1"}}</code></pre>
+<p>Event yang diterima:</p>
+<pre><code>{"event":"MessageSent","channel":"chat.1","data":"{\"message\":{...}}"}</code></pre>
+
+<!-- ============ 7 ============ -->
+<div class="pagebreak"></div>
+<h2 id="api">7. API Documentation</h2>
+<p>Base URL: <code>http://127.0.0.1:8000</code>. Semua response dibungkus <code>{ "data": ... }</code>.
+Error validasi mengembalikan <code>422</code> dengan format standar Laravel.</p>
+
+<h3>GET /api/config</h3>
+<p>Kredensial Reverb untuk client.</p>
+<pre><code>{
+  "reverb": {
+    "key": "livechatkey123456789",
+    "host": "localhost",
+    "port": 8080,
+    "scheme": "http"
+  }
+}</code></pre>
+
+<h3>POST /api/users</h3>
+<p>Request:</p>
+<pre><code>{ "name": "Anas", "email": "anas@example.com", "password": "secret123" }</code></pre>
+<p>Response <span class="badge">201</span>:</p>
+<pre><code>{
+  "data": {
+    "id": 1, "name": "Anas", "email": "anas@example.com",
+    "created_at": "2026-12-08T05:00:00+00:00"
+  }
+}</code></pre>
+
+<h3>GET /api/users</h3>
+<p>Response <span class="badge">200</span>: <code>{ "data": [ { "id": 1, "name": "Anas", "email": "..." } ] }</code></p>
+
+<h3>POST /api/rooms</h3>
+<p>Request:</p>
+<pre><code>{ "name": "General", "description": "General discussion room", "created_by": 1 }</code></pre>
+<p>Response <span class="badge">201</span>:</p>
+<pre><code>{
+  "data": {
+    "id": 1, "name": "General", "description": "General discussion room",
+    "created_by": 1, "messages_count": 0,
+    "creator": { "id": 1, "name": "Anas" }
+  }
+}</code></pre>
+
+<h3>GET /api/rooms</h3>
+<p>Response <span class="badge">200</span>: list room, tiap item menyertakan <code>creator</code> dan <code>messages_count</code>.</p>
+
+<h3>GET /api/rooms/{id}</h3>
+<p>Response <span class="badge">200</span>: detail satu room (dengan <code>creator</code> &amp; <code>messages_count</code>).</p>
+
+<h3>POST /api/messages</h3>
+<p>Request:</p>
+<pre><code>{ "room_id": 1, "user_id": 1, "body": "Halo realtime!" }</code></pre>
+<p>Response <span class="badge">201</span> (sekaligus trigger broadcast):</p>
+<pre><code>{
+  "data": {
+    "id": 1, "room_id": 1, "user_id": 1, "body": "Halo realtime!",
+    "created_at": "2026-12-08T05:00:00+00:00",
+    "user": { "id": 1, "name": "Anas" }
+  }
+}</code></pre>
+
+<h3>GET /api/rooms/{id}/messages</h3>
+<p>Response <span class="badge">200</span>: histori pesan room, urut <code>created_at</code> ascending (maks 200).</p>
+<pre><code>{
+  "data": [
+    { "id": 1, "room_id": 1, "user_id": 1, "body": "first",
+      "created_at": "...", "user": { "id": 1, "name": "Anas" } }
+  ]
+}</code></pre>
+
+<h4>Contoh error validasi (422)</h4>
+<pre><code>{
+  "message": "The given data was invalid.",
+  "errors": {
+    "room_id": ["The selected room id is invalid."],
+    "body": ["The body field is required."]
+  }
+}</code></pre>
+<p class="sub">Collection Postman/Insomnia tersedia: <code>dokumen/live-chat.postman_collection.json</code>.</p>
+
+<!-- ============ 8 ============ -->
+<h2 id="schema">8. Database Schema</h2>
+<h3>users</h3>
+<table>
+    <tr><th>Kolom</th><th>Tipe</th><th>Catatan</th></tr>
+    <tr><td>id</td><td>bigint PK</td><td></td></tr>
+    <tr><td>name</td><td>varchar(255)</td><td></td></tr>
+    <tr><td>email</td><td>varchar(255) unique</td><td></td></tr>
+    <tr><td>password</td><td>varchar</td><td>hashed</td></tr>
+    <tr><td>timestamps</td><td>datetime</td><td></td></tr>
+</table>
+<h3>rooms</h3>
+<table>
+    <tr><th>Kolom</th><th>Tipe</th><th>Catatan</th></tr>
+    <tr><td>id</td><td>bigint PK</td><td></td></tr>
+    <tr><td>name</td><td>varchar(100)</td><td></td></tr>
+    <tr><td>description</td><td>text nullable</td><td></td></tr>
+    <tr><td>created_by</td><td>bigint FK → users.id</td><td>cascade on delete</td></tr>
+    <tr><td>timestamps</td><td>datetime</td><td></td></tr>
+</table>
+<h3>messages</h3>
+<table>
+    <tr><th>Kolom</th><th>Tipe</th><th>Catatan</th></tr>
+    <tr><td>id</td><td>bigint PK</td><td></td></tr>
+    <tr><td>room_id</td><td>bigint FK → rooms.id</td><td>cascade; index (room_id, created_at)</td></tr>
+    <tr><td>user_id</td><td>bigint FK → users.id</td><td>cascade</td></tr>
+    <tr><td>body</td><td>text</td><td></td></tr>
+    <tr><td>timestamps</td><td>datetime</td><td></td></tr>
+</table>
+<p><strong>Relasi:</strong> <code>User 1—N Room (created_by)</code>, <code>User 1—N Message</code>,
+<code>Room 1—N Message</code>.</p>
+
+<!-- ============ 9 ============ -->
+<h2 id="testing">9. Realtime Testing</h2>
+<h3>9.1 Automated test</h3>
+<pre><code>php artisan test
+
+PASS  Tests\Feature\MessageApiTest
+  ✓ sending a message persists and broadcasts
+  ✓ message requires valid payload
+  ✓ can retrieve room messages in order
+PASS  Tests\Feature\RoomApiTest
+  ✓ can create a room
+  ✓ room creation requires existing user
+  ✓ can list rooms with message count
+PASS  Tests\Feature\UserApiTest
+  ✓ can create a user
+  ✓ cannot create user with duplicate email
+  ✓ can list users
+
+Tests:    11 passed (36 assertions)</code></pre>
+
+<h3>9.2 Multi-client WebSocket (hasil uji)</h3>
+<p>Dua klien WebSocket terhubung bersamaan ke channel <code>chat.1</code>, lalu satu pesan dikirim via API:</p>
+<pre><code>Both clients connected. Waiting for subscriptions...
+Subscribed: true true
+API status: 201
+clientA received: ["Halo realtime from test script!"]
+clientB received: ["Halo realtime from test script!"]
+RESULT: PASS - both clients received broadcast</code></pre>
+
+<h3>9.3 Screenshot — two clients, one broadcast</h3>
+<p>
+    Client A login sebagai <strong>Anas</strong> mengirim pesan
+    <em>"Halo Alice! Ini pesan realtime dari Anas."</em> Pesan yang sama langsung muncul di Client B
+    (<strong>Alice</strong>) tanpa refresh. Border hijau menandai pesan yang diterima lewat event
+    <code>MessageSent</code> (bukan hasil memuat ulang histori).
+</p>
+
+<figure>
+    <img src="screenshots/realtime-multiclient.png" alt="Client A (Anas) dan Client B (Alice) berdampingan menerima pesan yang sama" style="width:100%;border:1px solid #d1d5db;border-radius:8px">
+    <figcaption><strong>Dua client, satu broadcast.</strong> Kiri: Anas (sender), kanan: Alice (receiver). Keduanya <code>subscribed to room 1</code>, dan pesan terakhir muncul di kedua panel dengan border hijau — tanda diterima via WebSocket, bukan reload.</figcaption>
+</figure>
+
+<figure>
+    <img src="screenshots/client-a-anas.png" alt="Client A (Anas) mengirim pesan" style="width:100%;border:1px solid #d1d5db;border-radius:8px">
+    <figcaption><strong>Client A — Anas (sender).</strong> Status: <code>subscribed to room 1</code>.</figcaption>
+</figure>
+
+<figure>
+    <img src="screenshots/client-b-alice.png" alt="Client B (Alice) menerima pesan" style="width:100%;border:1px solid #d1d5db;border-radius:8px">
+    <figcaption><strong>Client B — Alice (receiver).</strong> Pesan yang sama diterima instan, border hijau.</figcaption>
+</figure>
+
+<div class="callout">
+    Kedua screenshot diambil pada sesi browser terpisah (bukan dua tab yang berbagi state), sehingga
+    membuktikan <strong>multiple client menerima broadcast yang sama secara bersamaan</strong>.
+</div>
+
+<!-- ============ 10 ============ -->
+<h2 id="assumptions">10. Assumptions &amp; Future Improvements</h2>
+<h4>Asumsi</h4>
+<ul>
+    <li>Channel publik dipakai agar demo mudah; autentikasi tidak diwajibkan oleh requirement.</li>
+    <li><code>user_id</code> dikirim eksplisit pada pengiriman pesan (belum ada sesi login).</li>
+    <li>SQLite untuk kesederhanaan demo; mudah diganti MySQL/PostgreSQL.</li>
+    <li>Broadcast berjalan sinkron (<code>queue=sync</code>).</li>
+</ul>
+<h4>Future improvements (bonus)</h4>
+<ul>
+    <li>Sanctum/JWT auth + <strong>private channel</strong> dengan otorisasi per room.</li>
+    <li>Queue worker untuk broadcast (<code>QUEUE_CONNECTION=database</code> + <code>queue:work</code>).</li>
+    <li>Typing indicators &amp; presence/online status.</li>
+    <li>Docker Compose (app + reverb + queue + db).</li>
+    <li>CI/CD (GitHub Actions: lint + test).</li>
+    <li>Rate limiting &amp; pagination histori pesan.</li>
+</ul>
+
+<footer>
+    Live Chat Realtime Backend — Laravel 13 + Reverb · Dokumen draft HTML, siap di-print ke PDF.
+</footer>
+
+</body>
+</html>

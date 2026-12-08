@@ -1,0 +1,134 @@
+{
+  "info": {
+    "name": "Live Chat API",
+    "description": "Realtime live chat backend built with Laravel + Reverb. Import this file into Postman/Insomnia to exercise every endpoint.\n\nBase URL: {{baseUrl}}",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "wsUrl", "value": "ws://127.0.0.1:8080" },
+    { "key": "reverbKey", "value": "livechatkey123456789" },
+    { "key": "userId", "value": "1" },
+    { "key": "roomId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "Config (Reverb client credentials)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": { "raw": "{{baseUrl}}/api/config", "host": ["{{baseUrl}}"], "path": ["api", "config"] }
+      }
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "Create user",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Anas\",\n  \"email\": \"anas@example.com\",\n  \"password\": \"secret123\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] }
+          }
+        },
+        {
+          "name": "List users",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/users", "host": ["{{baseUrl}}"], "path": ["api", "users"] }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rooms",
+      "item": [
+        {
+          "name": "Create room",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"General\",\n  \"description\": \"General discussion room\",\n  \"created_by\": {{userId}}\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/rooms", "host": ["{{baseUrl}}"], "path": ["api", "rooms"] }
+          }
+        },
+        {
+          "name": "List rooms",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/rooms", "host": ["{{baseUrl}}"], "path": ["api", "rooms"] }
+          }
+        },
+        {
+          "name": "Get room",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{roomId}}"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Messages",
+      "item": [
+        {
+          "name": "Send message",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"room_id\": {{roomId}},\n  \"user_id\": {{userId}},\n  \"body\": \"Hello realtime!\"\n}"
+            },
+            "url": { "raw": "{{baseUrl}}/api/messages", "host": ["{{baseUrl}}"], "path": ["api", "messages"] }
+          }
+        },
+        {
+          "name": "Get room messages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/rooms/{{roomId}}/messages",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "rooms", "{{roomId}}", "messages"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "WebSocket (Reverb) - subscribe chat.{roomId}",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "description": "Postman WebSocket request. Connect to ws://127.0.0.1:8080/app/<REVERB_APP_KEY>?protocol=7&client=js&version=8.4.0&flash=false then send:\n\n{\"event\":\"pusher:subscribe\",\"data\":{\"channel\":\"chat.1\"}}\n\nAny MessageSent broadcast on chat.1 will appear in the messages stream.",
+        "url": {
+          "raw": "{{wsUrl}}/app/{{reverbKey}}?protocol=7&client=js&version=8.4.0&flash=false",
+          "host": ["{{wsUrl}}"],
+          "path": ["app", "{{reverbKey}}"],
+          "query": [
+            { "key": "protocol", "value": "7" },
+            { "key": "client", "value": "js" },
+            { "key": "version", "value": "8.4.0" },
+            { "key": "flash", "value": "false" }
+          ]
+        }
+      }
+    }
+  ]
+}
